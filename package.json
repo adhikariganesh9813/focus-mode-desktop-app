@@ -1,7 +1,7 @@
 {
   "name": "focus-mode-desktop",
   "productName": "Focus Mode",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "private": true,
   "main": "main.js",
   "scripts": {
@@ -42,7 +42,9 @@
       "target": [
         {
           "target": "dmg",
-          "arch": ["universal"]
+          "arch": [
+            "universal"
+          ]
         }
       ],
       "icon": "build/icon.icns",
