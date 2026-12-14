@@ -336,7 +336,7 @@ function initializeFocusMode() {
     }
 
     // Update progress ring
-    const PROGRESS_CIRCUMFERENCE = 2 * Math.PI * 31; // matches SVG circle r=31 ≈ 194.78
+    const PROGRESS_CIRCUMFERENCE = 2 * Math.PI * 110; // matches SVG circle r=110 ≈ 691.15
 
     function updateProgressRing() {
         if (!sessionStats.currentSessionStartTime || sessionStats.currentSessionInitialTime === 0) {

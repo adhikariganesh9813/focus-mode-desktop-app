@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -7,196 +7,256 @@
     <meta http-equiv="X-XSS-Protection" content="1; mode=block">
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <title>Focus Mode</title>
+    <script>
+        // Apply saved theme before first paint to avoid a flash.
+        (function () {
+            try {
+                var t = localStorage.getItem('focus-theme');
+                if (!t) {
+                    t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+                }
+                document.documentElement.setAttribute('data-theme', t);
+            } catch (e) {}
+        })();
+    </script>
     <link rel="icon" href="favicon.png?v=1" type="image/png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/focus.css">
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
-    <header>
-        <nav id="navbar">
-            <div class="nav-logo">Focus Mode</div>
+    <!-- Ambient background -->
+    <div class="aurora" aria-hidden="true">
+        <span class="aurora-blob aurora-1"></span>
+        <span class="aurora-blob aurora-2"></span>
+        <span class="aurora-blob aurora-3"></span>
+        <div class="grain"></div>
+    </div>
+
+    <!-- Top app bar -->
+    <header class="topbar">
+        <div class="brand">
+            <span class="brand-mark"><i class="fas fa-circle-notch"></i></span>
+            <span class="brand-name">Focus&nbsp;Mode</span>
+        </div>
+
+        <nav class="view-nav" role="tablist" aria-label="Views">
+            <button class="view-nav-btn is-active" data-view-target="focus" role="tab" aria-selected="true" type="button">
+                <i class="fas fa-bullseye"></i><span>Focus</span>
+            </button>
+            <button class="view-nav-btn" data-view-target="insights" role="tab" aria-selected="false" type="button">
+                <i class="fas fa-chart-column"></i><span>Insights</span>
+            </button>
+            <span class="view-nav-pill" aria-hidden="true"></span>
         </nav>
+
+        <button class="icon-btn" id="themeToggle" type="button" title="Toggle light / dark" aria-label="Toggle light or dark theme">
+            <i class="fas fa-moon"></i>
+        </button>
     </header>
 
-    <main class="focus-mode">
-        <button id="enableSound" class="btn btn-primary" style="display:none;position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2000;">Enable Sound</button>
+    <main class="app">
+        <!-- One-time mobile sound unlock (hidden on desktop) -->
+        <button id="enableSound" class="btn btn-primary" style="display:none;position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:2000;width:auto;">Enable Sound</button>
         <div id="soundModal" class="modal" style="display:none;z-index:3000;">
             <div class="modal-content">
+                <span class="modal-emoji">🔊</span>
                 <h2>Enable Sound</h2>
-                <p>To get timer and water break notifications, please tap the button below to allow sound on your device.</p>
+                <p>To get timer and water break notifications, tap the button below to allow sound on your device.</p>
                 <button id="soundAllowBtn" class="btn btn-primary">Allow Sound</button>
             </div>
         </div>
-        <div class="focus-container">
-            <section class="timer-section">
-                <h1>Focus Mode</h1>
-                
-                <div class="timer-display">
-                    <div class="time">00:00:00</div>
-                    <div class="status">Ready to focus</div>
+
+        <!-- ====================== FOCUS VIEW ====================== -->
+        <section class="view view-focus is-active" data-view="focus" role="tabpanel" aria-label="Focus">
+            <div class="focus-hero">
+                <div class="timer-ring" id="timerRing">
+                    <svg class="progress-ring" viewBox="0 0 240 240" aria-hidden="true">
+                        <defs>
+                            <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" class="grad-a" />
+                                <stop offset="100%" class="grad-b" />
+                            </linearGradient>
+                        </defs>
+                        <circle class="progress-ring-circle-bg" stroke-width="12" fill="transparent" r="110" cx="120" cy="120" />
+                        <circle class="progress-ring-circle" stroke="url(#gradient)" stroke-width="12" fill="transparent" r="110" cx="120" cy="120" />
+                    </svg>
+                    <div class="timer-readout">
+                        <div class="time">00:00:00</div>
+                        <div class="status">Ready to focus</div>
+                        <div class="progress-badge"><i class="fas fa-seedling"></i> <span id="progressPercent">0%</span></div>
+                    </div>
                 </div>
 
                 <div class="timer-controls">
                     <button id="start" class="btn btn-primary">
                         <i class="fas fa-play"></i> Start
                     </button>
-                    <button id="pause" class="btn btn-secondary" disabled>
+                    <button id="pause" class="btn btn-ghost" disabled>
                         <i class="fas fa-pause"></i> Pause
                     </button>
-                    <button id="reset" class="btn btn-secondary">
-                        <i class="fas fa-redo"></i> Reset
-                    </button>
-                </div>
-            </section>
-
-            <section class="stats-section" id="statsSection">
-                <h2><i class="fas fa-chart-line"></i> Session Stats</h2>
-                <div class="stats-grid">
-                    <div class="stat-card">
-                        <div class="stat-icon"><i class="fas fa-clock"></i></div>
-                        <div class="stat-value" id="totalFocusTime">0m</div>
-                        <div class="stat-label">Total Focus Time</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-icon"><i class="fas fa-check-circle"></i></div>
-                        <div class="stat-value" id="sessionsCompleted">0</div>
-                        <div class="stat-label">Sessions Completed</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-icon"><i class="fas fa-tint"></i></div>
-                        <div class="stat-value" id="waterBreaksTaken">0</div>
-                        <div class="stat-label">Water Breaks</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-icon"><i class="fas fa-fire"></i></div>
-                        <div class="stat-value" id="currentStreak">0</div>
-                        <div class="stat-label">Streak</div>
-                    </div>
-                </div>
-
-                <div class="progress-section">
-                    <h3><i class="fas fa-chart-pie"></i> Current Session Progress</h3>
-                    <div class="circular-progress">
-                        <svg class="progress-ring" width="72" height="72" viewBox="0 0 72 72">
-                            <circle class="progress-ring-circle-bg" stroke="#e0e0e0" stroke-width="6" fill="transparent" r="31" cx="36" cy="36"/>
-                            <circle class="progress-ring-circle" stroke="url(#gradient)" stroke-width="6" fill="transparent" r="31" cx="36" cy="36"/>
-                            <defs>
-                                <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                                    <stop offset="0%" style="stop-color:#4b6cb7;stop-opacity:1" />
-                                    <stop offset="100%" style="stop-color:#182848;stop-opacity:1" />
-                                </linearGradient>
-                            </defs>
-                        </svg>
-                        <div class="progress-text">
-                            <span id="progressPercent">0%</span>
-                        </div>
-                    </div>
-                    <div class="session-info">
-                        <div class="info-item">
-                            <span class="info-label">Last Session:</span>
-                            <span class="info-value" id="currentSessionTime">0m</span>
-                        </div>
-                        <div class="info-item">
-                            <span class="info-label">Status:</span>
-                            <span class="info-value" id="sessionStatus">Not Started</span>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="motivation-section">
-                    <div class="motivation-message" id="motivationMessage">
-                        <i class="fas fa-lightbulb"></i>
-                        <span>Start your focus session to build momentum!</span>
-                    </div>
-                </div>
-                <div class="insights-section" id="focusInsights">
-                    <div class="insights-header">
-                        <h3><i class="fas fa-chart-bar"></i> Focus Totals</h3>
-                        <div class="insights-toggle" role="group" aria-label="Focus totals view">
-                            <button class="toggle-btn active" data-view="daily" type="button">Daily</button>
-                            <button class="toggle-btn" data-view="monthly" type="button">Monthly</button>
-                            <button class="toggle-btn" data-view="yearly" type="button">Yearly</button>
-                        </div>
-                    </div>
-                    <div class="insights-subheader">
-                        <div class="insights-range" id="focusTotalsRange">Week</div>
-                        <div class="insights-average" id="dailyAverage">Daily Avg: 0m</div>
-                        <div class="insights-average" id="weeklyAverage">Weekly Avg: 0m</div>
-                        <div class="insights-average" id="monthlyAverage">Monthly Avg: 0m</div>
-                        <div class="insights-nav" id="dailyRangeControls">
-                            <button class="nav-btn" data-shift="-1" type="button"><i class="fas fa-chevron-left"></i> Previous</button>
-                            <button class="nav-btn" data-shift="0" type="button">Current</button>
-                            <button class="nav-btn" data-shift="1" type="button">Next <i class="fas fa-chevron-right"></i></button>
-                        </div>
-                    </div>
-                    <div class="insights-chart" id="focusTotalsChart" aria-live="polite"></div>
-                </div>
-                <div class="stats-actions">
-                    <button id="resetStats" class="btn btn-secondary">
-                        <i class="fas fa-rotate-left"></i> Reset Progress
-                    </button>
-                </div>
-            </section>
-
-            <section class="settings-section">
-                <h2><i class="fas fa-cog"></i> Timer Settings</h2>
-                <div class="settings-group">
-                    <div class="setting">
-                        <label for="focusHours">Hours:</label>
-                        <input type="number" id="focusHours" value="0" min="0" max="24">
-                    </div>
-                    <div class="setting">
-                        <label for="focusMinutes">Minutes:</label>
-                        <input type="number" id="focusMinutes" value="0" min="0" max="59">
-                    </div>
-                </div>
-                <div class="setting">
-                    <label for="waterBreak">Water Break Reminder:</label>
-                    <div class="toggle">
-                        <input type="checkbox" id="waterBreak">
-                        <label for="waterBreak" class="toggle-label"></label>
-                    </div>
-                </div>
-                <div class="water-break-interval" id="waterBreakIntervalSetting">
-                    <h3>Water Break Interval</h3>
-                    <div class="settings-group">
-                        <div class="setting">
-                            <label for="waterBreakHours">Hours:</label>
-                            <input type="number" id="waterBreakHours" value="0" min="0" max="24">
-                        </div>
-                        <div class="setting">
-                            <label for="waterBreakMinutes">Minutes:</label>
-                            <input type="number" id="waterBreakMinutes" value="20" min="0" max="59">
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <div id="waterBreakModal" class="modal">
-                <div class="modal-content">
-                    <h2>Time for a Water Break! 💧</h2>
-                    <p>Take a moment to hydrate yourself.</p>
-                    <button id="drank" class="btn btn-primary">
-                        <i class="fas fa-check"></i> I Drank Water
+                    <button id="reset" class="btn btn-ghost">
+                        <i class="fas fa-rotate-left"></i> Reset
                     </button>
                 </div>
             </div>
-            <div id="timerEndModal" class="modal">
-                <div class="modal-content">
-                    <h2>Time's Up! ⏰</h2>
-                    <p>Your focus session has ended.</p>
-                    <button id="closeTimer" class="btn btn-primary">
-                        <i class="fas fa-times"></i> Close
-                    </button>
+
+            <div class="controls-grid">
+                <div class="card">
+                    <div class="card-head">
+                        <h2><i class="fas fa-clock"></i> Session Length</h2>
+                    </div>
+                    <div class="preset-row" id="presetRow">
+                        <button class="chip" data-preset-min="15" type="button">15m</button>
+                        <button class="chip" data-preset-min="25" type="button">25m</button>
+                        <button class="chip" data-preset-min="45" type="button">45m</button>
+                        <button class="chip" data-preset-min="60" type="button">1h</button>
+                        <button class="chip" data-preset-min="90" type="button">1h 30m</button>
+                    </div>
+                    <div class="custom-duration">
+                        <div class="field">
+                            <input type="number" id="focusHours" value="0" min="0" max="24" inputmode="numeric">
+                            <label for="focusHours">Hours</label>
+                        </div>
+                        <span class="colon">:</span>
+                        <div class="field">
+                            <input type="number" id="focusMinutes" value="0" min="0" max="59" inputmode="numeric">
+                            <label for="focusMinutes">Minutes</label>
+                        </div>
+                    </div>
                 </div>
+
+                <div class="card">
+                    <div class="card-head">
+                        <h2><i class="fas fa-droplet"></i> Water Breaks</h2>
+                        <label class="switch" title="Toggle water break reminders">
+                            <input type="checkbox" id="waterBreak">
+                            <span class="switch-track"></span>
+                        </label>
+                    </div>
+                    <p class="card-hint">Gentle reminders to hydrate while you focus.</p>
+                    <div class="water-break-interval" id="waterBreakIntervalSetting">
+                        <span class="interval-caption">Remind me every</span>
+                        <div class="custom-duration">
+                            <div class="field">
+                                <input type="number" id="waterBreakHours" value="0" min="0" max="24" inputmode="numeric">
+                                <label for="waterBreakHours">Hours</label>
+                            </div>
+                            <span class="colon">:</span>
+                            <div class="field">
+                                <input type="number" id="waterBreakMinutes" value="20" min="0" max="59" inputmode="numeric">
+                                <label for="waterBreakMinutes">Minutes</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="today-stats">
+                <div class="stat-card">
+                    <div class="stat-icon"><i class="fas fa-hourglass-half"></i></div>
+                    <div class="stat-value" id="totalFocusTime">0m</div>
+                    <div class="stat-label">Focus Today</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon"><i class="fas fa-circle-check"></i></div>
+                    <div class="stat-value" id="sessionsCompleted">0</div>
+                    <div class="stat-label">Sessions</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon"><i class="fas fa-droplet"></i></div>
+                    <div class="stat-value" id="waterBreaksTaken">0</div>
+                    <div class="stat-label">Water Breaks</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon"><i class="fas fa-fire-flame-curved"></i></div>
+                    <div class="stat-value" id="currentStreak">0</div>
+                    <div class="stat-label">Day Streak</div>
+                </div>
+            </div>
+
+            <div class="motivation" id="motivationMessage">
+                <i class="fas fa-lightbulb"></i><span>Start your focus session to build momentum!</span>
+            </div>
+        </section>
+
+        <!-- ====================== INSIGHTS VIEW ====================== -->
+        <section class="view view-insights" data-view="insights" role="tabpanel" aria-label="Insights">
+            <div class="card session-card">
+                <div class="card-head">
+                    <h2><i class="fas fa-wave-square"></i> Current Session</h2>
+                </div>
+                <div class="session-info">
+                    <div class="info-item">
+                        <span class="info-label">Last Session</span>
+                        <span class="info-value" id="currentSessionTime">0m</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Status</span>
+                        <span class="info-value" id="sessionStatus">Not Started</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card insights-card" id="focusInsights">
+                <div class="insights-header">
+                    <h2><i class="fas fa-chart-column"></i> Focus Totals</h2>
+                    <div class="insights-toggle" role="group" aria-label="Focus totals view">
+                        <button class="toggle-btn active" data-view="daily" type="button">Daily</button>
+                        <button class="toggle-btn" data-view="monthly" type="button">Monthly</button>
+                        <button class="toggle-btn" data-view="yearly" type="button">Yearly</button>
+                    </div>
+                </div>
+                <div class="insights-subheader">
+                    <div class="insights-range" id="focusTotalsRange">Week</div>
+                    <div class="insights-averages">
+                        <span class="insights-average" id="dailyAverage">Daily Avg: 0m</span>
+                        <span class="insights-average" id="weeklyAverage">Weekly Avg: 0m</span>
+                        <span class="insights-average" id="monthlyAverage">Monthly Avg: 0m</span>
+                    </div>
+                    <div class="insights-nav" id="dailyRangeControls">
+                        <button class="nav-btn" data-shift="-1" type="button"><i class="fas fa-chevron-left"></i> Prev</button>
+                        <button class="nav-btn" data-shift="0" type="button">Current</button>
+                        <button class="nav-btn" data-shift="1" type="button">Next <i class="fas fa-chevron-right"></i></button>
+                    </div>
+                </div>
+                <div class="insights-chart" id="focusTotalsChart" aria-live="polite"></div>
+            </div>
+
+            <div class="insights-footer">
+                <button id="resetStats" class="btn btn-danger-ghost">
+                    <i class="fas fa-rotate-left"></i> Reset Progress
+                </button>
+            </div>
+        </section>
+
+        <!-- Modals -->
+        <div id="waterBreakModal" class="modal">
+            <div class="modal-content">
+                <span class="modal-emoji">💧</span>
+                <h2>Time for a Water Break!</h2>
+                <p>Take a moment to hydrate yourself.</p>
+                <button id="drank" class="btn btn-primary">
+                    <i class="fas fa-check"></i> I Drank Water
+                </button>
+            </div>
+        </div>
+        <div id="timerEndModal" class="modal">
+            <div class="modal-content is-celebrate">
+                <span class="modal-emoji">🎉</span>
+                <h2>Time's Up!</h2>
+                <p>Your focus session has ended. Nicely done.</p>
+                <button id="closeTimer" class="btn btn-primary">
+                    <i class="fas fa-check"></i> Done
+                </button>
             </div>
         </div>
     </main>
 
-    <!-- Sound effects for timer end and water break notifications 
-         Using MP3 format for better browser compatibility -->
+    <!-- Sound effects for timer end and water break notifications -->
     <audio id="timerEndSound" preload="auto" playsinline>
         <source src="assets/audio/timer-end.mp3" type="audio/mp3">
     </audio>
@@ -207,5 +267,6 @@
     <script src="services/storage.js"></script>
     <script src="services/analytics.js"></script>
     <script src="js/focus.js"></script>
+    <script src="js/ui.js"></script>
 </body>
 </html>

@@ -143,6 +143,9 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1200,
     height: 800,
+    minWidth: 380,
+    minHeight: 600,
+    backgroundColor: '#0a0d1c',
     icon: APP_ICON,
     webPreferences: {
       contextIsolation: true,
