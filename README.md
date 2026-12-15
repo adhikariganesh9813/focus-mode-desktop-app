@@ -2,6 +2,8 @@
 
 Focus Mode is a simple desktop timer for deep work. Set a focus duration, start the countdown, and get clear visual/audio cues when it is time to pause or when the session ends.
 
+![Focus Mode app screenshot](docs/screenshot.png)
+
 Features:
 - Focus timer with pause/reset controls
 - Optional water break reminders
