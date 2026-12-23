@@ -82,11 +82,17 @@ function initializeFocusMode() {
         if (window.FocusStorage && window.FocusStorage.migrateIfNeeded) {
             await window.FocusStorage.migrateIfNeeded();
         }
+        if (window.FocusStorage && window.FocusStorage.discardInterruptedSession) {
+            await window.FocusStorage.discardInterruptedSession();
+        }
         if (window.FocusStorage && window.FocusStorage.rolloverIfNeeded) {
             await window.FocusStorage.rolloverIfNeeded();
         }
         if (window.FocusStorage && window.FocusStorage.loadSessions) {
             sessionHistory = await window.FocusStorage.loadSessions();
+            if (sessionHistory.length) {
+                lastSessionSeconds = sessionHistory[sessionHistory.length - 1].durationSeconds;
+            }
         }
         if (window.FocusStorage && window.FocusStorage.loadAggregates) {
             const aggregates = await window.FocusStorage.loadAggregates();
@@ -167,7 +173,7 @@ function initializeFocusMode() {
     function buildDailyChartData(sessions) {
         const MS_PER_DAY = 24 * 60 * 60 * 1000;
         const now = new Date();
-        const weekStart = getMondayStart(new Date(now.getTime() + (dailyWeekOffset * 7 * MS_PER_DAY)));
+        const weekStart = getMondayStart(new Date(now.getFullYear(), now.getMonth(), now.getDate() + (dailyWeekOffset * 7)));
         const startMs = weekStart.getTime();
         const endMs = startMs + (6 * MS_PER_DAY);
         const fallbackMap = sessionStats.activityByDay || {};
@@ -305,8 +311,7 @@ function initializeFocusMode() {
         } else if (currentChartView === 'monthly') {
             focusTotalsRange.textContent = new Date().toLocaleDateString(undefined, { year: 'numeric' });
         } else if (currentChartView === 'yearly') {
-            const year = new Date().getFullYear();
-            focusTotalsRange.textContent = `${year} - ${year + 9}`;
+            focusTotalsRange.textContent = `${data[0].label} - ${data[data.length - 1].label}`;
         } else {
             focusTotalsRange.textContent = 'Week';
         }
@@ -365,7 +370,7 @@ function initializeFocusMode() {
             { condition: () => sessionStats.sessionsCompleted === 0, text: "Start your first focus session to build momentum!", icon: "fa-rocket" },
             { condition: () => sessionStats.sessionsCompleted >= 5, text: "Amazing! You're on fire! Keep the momentum going!", icon: "fa-fire" },
             { condition: () => sessionStats.sessionsCompleted >= 3, text: "Great job! You're building strong focus habits!", icon: "fa-star" },
-            { condition: () => sessionStats.currentStreak >= 3, text: `${sessionStats.currentStreak} session streak! You're unstoppable!`, icon: "fa-bolt" },
+            { condition: () => sessionStats.currentStreak >= 3, text: `${sessionStats.currentStreak} day streak! You're unstoppable!`, icon: "fa-bolt" },
             { condition: () => sessionStats.totalFocusTimeSeconds >= 7200, text: "Over 2 hours of focused work! Incredible dedication!", icon: "fa-trophy" },
             { condition: () => sessionStats.totalFocusTimeSeconds >= 3600, text: "You've focused for over an hour! Keep it up!", icon: "fa-award" },
             { condition: () => sessionStats.waterBreaksTaken >= 3, text: "Great hydration! Your brain is thanking you!", icon: "fa-tint" },
@@ -428,6 +433,8 @@ function initializeFocusMode() {
     async function finalizeActiveSessionForRollover(todayKey) {
         if (!timerId) return;
         if (!sessionStats.currentSessionStartTime) return;
+        // Already ran out (e.g. the computer slept past the end); completeSession records it.
+        if (deadline && deadline <= Date.now()) return;
         if (!window.FocusStorage || !window.FocusStorage.recordCompletedSession) return;
         const todayStartMs = new Date(`${todayKey}T00:00:00`).getTime();
         if (!Number.isFinite(todayStartMs)) return;
@@ -504,7 +511,8 @@ function initializeFocusMode() {
             if (persist) {
                 saveStats();
             }
-            queueRolloverSync(todayKey, preserveSession);
+            // Only a running session is split at midnight; a paused one is kept whole.
+            queueRolloverSync(todayKey, preserveSession && Boolean(timerId));
             return true;
         }
         if (!sessionStats.lastStatsDate) {
@@ -523,15 +531,16 @@ function initializeFocusMode() {
         window.FocusStorage.migrateIfNeeded();
     }
 
-    // Complete a session
-    async function completeSession() {
+    // Complete a session. endedAt is when the countdown reached zero, which can be well
+    // before now if the computer was asleep at that moment.
+    async function completeSession(endedAt = Date.now()) {
         ensureDailyStats({ persist: false, preserveSession: true });
         if (sessionStats.currentSessionStartTime) {
-            const totalElapsed = Date.now() - sessionStats.currentSessionStartTime;
+            const totalElapsed = endedAt - sessionStats.currentSessionStartTime;
             const activeTime = totalElapsed - (sessionStats.accumulatedPauseTime || 0);
             const sessionDuration = Math.max(0, Math.round(activeTime / 1000));
             const sessionStartIso = new Date(sessionStats.currentSessionStartTime).toISOString();
-            const sessionEndIso = new Date().toISOString();
+            const sessionEndIso = new Date(endedAt).toISOString();
             const sessionRecord = {
                 id: (window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : `session-${Date.now()}-${Math.random().toString(16).slice(2)}`,
                 startTime: sessionStartIso,
@@ -706,7 +715,7 @@ function initializeFocusMode() {
         if (waterBreakActive) return;
         if (timerId) return;  // Prevent multiple timers
         if (suppressAutoStartUntil && Date.now() < suppressAutoStartUntil) return;
-        ensureDailyStats();
+        ensureDailyStats({ preserveSession: true });
         const isNewSession = !sessionStats.currentSessionStartTime;
         stopTimerEndAlarm();
 
@@ -775,6 +784,7 @@ function initializeFocusMode() {
 
             // Check if time is truly up (less than 500ms remaining to account for rounding)
             if (remainingMs < 500) {
+                const endedAt = Math.min(now, deadline);
                 clearInterval(timerId);
                 timerId = null;
                 deadline = null;
@@ -786,7 +796,7 @@ function initializeFocusMode() {
                 setInputsEnabled(true);
                 
                 // Complete session and update stats
-                completeSession();
+                completeSession(endedAt);
                 stopStatsTracking();
                 sessionStatusEl.textContent = 'Completed';
                 
@@ -855,8 +865,8 @@ function initializeFocusMode() {
         speakStatus('Timer reset.');
         waterBreakRemainingMs = null;
         waterBreakActive = false;
-        if (waterBreakHoursInput) waterBreakHoursInput.value = 0;
-        if (waterBreakMinutesInput) waterBreakMinutesInput.value = 0;
+        if (waterBreakHoursInput) waterBreakHoursInput.value = waterBreakHoursInput.defaultValue;
+        if (waterBreakMinutesInput) waterBreakMinutesInput.value = waterBreakMinutesInput.defaultValue;
         waterBreakToggle.checked = false;
         waterBreakIntervalSetting.style.display = 'none';
         stopTimerEndAlarm();
@@ -889,7 +899,12 @@ function initializeFocusMode() {
     // Event listeners for inputs
     function onTimeInputChange() {
         if (!timerId) {  // Only update if timer is not running
+            const previousTimeLeft = timeLeft;
             timeLeft = calculateTotalSeconds();
+            if (sessionStats.currentSessionStartTime) {
+                // Paused session: keep the progress ring relative to the new total.
+                sessionStats.currentSessionInitialTime += timeLeft - previousTimeLeft;
+            }
             updateDisplay();
             console.log('Time input changed:', timeLeft); // Debug log
         }
@@ -1166,6 +1181,9 @@ function initializeFocusMode() {
         if (timerId && !waterBreakActive) {
             waterBreakRemainingMs = intervalMs;
             scheduleWaterBreak();
+        } else if (!waterBreakActive) {
+            // Paused: start from the new interval on resume.
+            waterBreakRemainingMs = null;
         }
     }
 
@@ -1264,7 +1282,7 @@ function initializeFocusMode() {
     window.refreshStatsDashboard = refreshStatsDashboard;
 
     window.addEventListener('focus', () => {
-        if (ensureDailyStats()) {
+        if (ensureDailyStats({ preserveSession: true })) {
             updateStatsDisplay();
             updateProgressRing();
             refreshStatsDashboard({ forceReload: true });

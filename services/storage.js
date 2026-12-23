@@ -1,7 +1,6 @@
 (function (global) {
   const SCHEMA_VERSION = 3;
   const STREAK_THRESHOLD_SECONDS = 30 * 60;
-  const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
   function nowIso(now = new Date()) {
     return now.toISOString();
@@ -151,7 +150,8 @@
     let totalWallSeconds = 0;
     while (cursor < end) {
       const dayStart = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate());
-      const nextDayStart = new Date(dayStart.getTime() + MS_PER_DAY);
+      // Calendar arithmetic, not +24h: a day is 23h or 25h long when clocks change.
+      const nextDayStart = new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate() + 1);
       const segmentEnd = nextDayStart < end ? nextDayStart : end;
       const seconds = Math.max(0, Math.floor((segmentEnd.getTime() - cursor.getTime()) / 1000));
       wallChunks.push({ dayKey: toLocalDayKey(cursor), seconds });
@@ -291,6 +291,18 @@
       rebuilt[dayKey].lastUpdatedAt = incoming.lastUpdatedAt;
     });
     addHistoryIntoDailyRecords(rebuilt, state.sessionHistory, now);
+    // Days carried over from older versions as plain totals have no session rows to rebuild
+    // from. Keep their stored values instead of dropping them to zero.
+    const daysWithHistory = new Set();
+    state.sessionHistory.forEach((session) => {
+      splitSessionByDay(session).forEach((chunk) => daysWithHistory.add(chunk.dayKey));
+    });
+    Object.keys(rebuilt).forEach((dayKey) => {
+      if (daysWithHistory.has(dayKey)) return;
+      const incoming = normalizeDailyRecord(rawDaily[dayKey], dayKey);
+      rebuilt[dayKey].totalFocusSeconds = incoming.totalFocusSeconds;
+      rebuilt[dayKey].sessionsCount = incoming.sessionsCount;
+    });
     state.dailyRecords = rebuilt;
 
     state.runtime = normalizeRuntime(raw.runtime);
@@ -533,6 +545,13 @@
       return true;
     }
 
+    // The countdown itself is not restored after the app closes, so a session that was
+    // still open at that point cannot be resumed. Drop it on launch; otherwise the next
+    // session would inherit its start time and count the closed-app gap as focus time.
+    async function discardInterruptedSession() {
+      return saveRuntimeState({});
+    }
+
     // Backward-compatible wrapper used by existing renderer logic.
     async function saveAggregates(aggregates) {
       const payload = aggregates && typeof aggregates === 'object' ? aggregates : {};
@@ -657,6 +676,7 @@
       loadAggregates,
       saveAggregates,
       saveRuntimeState,
+      discardInterruptedSession,
       loadSessions,
       recordCompletedSession,
       recordWaterBreak,
@@ -691,6 +711,7 @@
     loadAggregates: defaultStore.loadAggregates,
     saveAggregates: defaultStore.saveAggregates,
     saveRuntimeState: defaultStore.saveRuntimeState,
+    discardInterruptedSession: defaultStore.discardInterruptedSession,
     loadSessions: defaultStore.loadSessions,
     recordCompletedSession: defaultStore.recordCompletedSession,
     recordWaterBreak: defaultStore.recordWaterBreak,

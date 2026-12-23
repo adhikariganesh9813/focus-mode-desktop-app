@@ -5,6 +5,10 @@
     return new Date(date.getFullYear(), date.getMonth(), date.getDate());
   }
 
+  function addDays(date, count) {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate() + count);
+  }
+
   function toDayKey(date) {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -43,7 +47,8 @@
     let totalWallSeconds = 0;
     while (cursor < end) {
       const dayStart = toLocalDayStart(cursor);
-      const nextDayStart = new Date(dayStart.getTime() + MS_PER_DAY);
+      // Calendar arithmetic, not +24h: a day is 23h or 25h long when clocks change.
+      const nextDayStart = addDays(dayStart, 1);
       const segmentEnd = nextDayStart < end ? nextDayStart : end;
       const seconds = Math.max(0, Math.floor((segmentEnd - cursor) / 1000));
       wallChunks.push({ dayKey: toDayKey(cursor), seconds });
@@ -106,7 +111,7 @@
     const end = new Date(endMs);
     while (cursor <= end) {
       days.push(new Date(cursor));
-      cursor = new Date(cursor.getTime() + MS_PER_DAY);
+      cursor = addDays(cursor, 1);
     }
     return days;
   }
@@ -207,7 +212,7 @@
       } else {
         current = 0;
       }
-      cursor = new Date(cursor.getTime() + MS_PER_DAY);
+      cursor = addDays(cursor, 1);
     }
 
     let currentStreak = 0;
@@ -217,7 +222,7 @@
       const meets = (totalsByDay.get(key) || 0) >= thresholdSeconds;
       if (!meets) break;
       currentStreak += 1;
-      cursor = new Date(cursor.getTime() - MS_PER_DAY);
+      cursor = addDays(cursor, -1);
     }
 
     return { current: currentStreak, longest };

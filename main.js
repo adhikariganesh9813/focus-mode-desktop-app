@@ -82,8 +82,8 @@ async function readStatsFile() {
     }
     console.error('Failed to parse stats file, attempting backup restore.');
   } catch (err) {
-    if (err && err.code === 'ENOENT') return null;
-    console.error('Failed to read stats file:', err);
+    // A missing file still falls through to the backup below.
+    if (!err || err.code !== 'ENOENT') console.error('Failed to read stats file:', err);
   }
   try {
     const backupData = await fs.readFile(backupPath, 'utf-8');
@@ -151,6 +151,8 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      // Keep alarms and reminders on time while the window is hidden or minimized.
+      backgroundThrottling: false,
       preload: preloadPath
     }
   });
@@ -166,7 +168,20 @@ function createWindow() {
   mainWindow = win;
 }
 
+// Two copies running at once would overwrite each other's saved stats.
+const hasInstanceLock = app.requestSingleInstanceLock();
+if (!hasInstanceLock) {
+  app.quit();
+}
+app.on('second-instance', () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+});
+
 app.whenReady().then(async () => {
+  if (!hasInstanceLock) return;
   if (app.dock && app.dock.setIcon) {
     app.dock.setIcon(APP_ICON);
   }
