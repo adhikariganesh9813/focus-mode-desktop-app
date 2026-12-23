@@ -1,7 +1,7 @@
 {
   "name": "focus-mode-desktop",
   "productName": "Focus Mode",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "private": true,
   "main": "main.js",
   "scripts": {
